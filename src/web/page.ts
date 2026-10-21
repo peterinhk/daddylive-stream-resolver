@@ -30,6 +30,7 @@ export function renderPage(): string {
 <meta name="twitter:title" content="${esc(SITE_TITLE)}">
 <meta name="twitter:description" content="${esc(SITE_DESC)}">
 <title>${esc(SITE_TITLE)}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2032%2032%22%3E%3Crect%20width=%2232%22%20height=%2232%22%20rx=%228%22%20fill=%22%230b0b0d%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%227%22%20fill=%22%23f07178%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/style.css">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
 </head>
