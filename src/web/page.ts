@@ -13,7 +13,9 @@ function esc(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-export function renderPage(): string {
+export type PageAssets = { css: string; js: string };
+
+export function renderPage(assets: PageAssets): string {
   const config = JSON.stringify({ players: PLAYERS }).replace(/</g, "\\u003c");
   return `<!doctype html>
 <html lang="en">
@@ -31,7 +33,7 @@ export function renderPage(): string {
 <meta name="twitter:description" content="${esc(SITE_DESC)}">
 <title>${esc(SITE_TITLE)}</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2032%2032%22%3E%3Crect%20width=%2232%22%20height=%2232%22%20rx=%228%22%20fill=%22%230b0b0d%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%227%22%20fill=%22%23f07178%22/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="${esc(assets.css)}">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
 </head>
 <body>
@@ -162,7 +164,7 @@ export function renderPage(): string {
 </main>
 
 <script type="application/json" id="app-config">${config}</script>
-<script type="module" src="/app.js"></script>
+<script type="module" src="${esc(assets.js)}"></script>
 </body>
 </html>`;
 }

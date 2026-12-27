@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,6 +22,26 @@ const staticFiles: Record<string, [string, string]> = {
   "/style.css": ["style.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "application/javascript; charset=utf-8"],
 };
+
+// Content hash per static file, appended as ?v= in the page. CDNs (Cloudflare caches
+// .css/.js by default) and browsers otherwise keep serving old assets against new HTML.
+const assetVersions: Record<string, string> = Object.fromEntries(
+  Object.entries(staticFiles).map(([path, [file]]) => {
+    const full = join(webRoot, file);
+    const version = existsSync(full)
+      ? createHash("sha256").update(readFileSync(full)).digest("hex").slice(0, 12)
+      : "dev";
+    return [path, version];
+  }),
+);
+
+const pageAssets = {
+  css: `/style.css?v=${assetVersions["/style.css"]}`,
+  js: `/app.js?v=${assetVersions["/app.js"]}`,
+};
+
+const IMMUTABLE = { "Cache-Control": "public, max-age=31536000, immutable" };
+const REVALIDATE = { "Cache-Control": "no-cache" };
 
 const CORS = { "Access-Control-Allow-Origin": "*" };
 const PREFLIGHT = {
@@ -181,11 +202,13 @@ const server = createServer(async (req, res) => {
     }
     const asset = staticFiles[url.pathname];
     if (asset) {
-      send(res, 200, readFileSync(join(webRoot, asset[0])), asset[1]);
+      // Only the current hashed URL is cacheable forever; anything else must revalidate.
+      const current = url.searchParams.get("v") === assetVersions[url.pathname];
+      send(res, 200, readFileSync(join(webRoot, asset[0])), asset[1], current ? IMMUTABLE : REVALIDATE);
       return;
     }
     if (url.pathname === "/" || url.pathname === "/index.html") {
-      send(res, 200, renderPage(), "text/html; charset=utf-8");
+      send(res, 200, renderPage(pageAssets), "text/html; charset=utf-8", REVALIDATE);
       return;
     }
     send(res, 404, "not found", "text/plain");

@@ -368,7 +368,16 @@ type ResolvedStream = {
 
 ### Behind a reverse proxy
 
-Live URLs, rewritten HLS playlists and the IPTV playlist contain absolute links back to this server. Behind a TLS-terminating proxy (Caddy, Traefik, nginx) the app only sees plain HTTP, so it builds those links from `PUBLIC_URL` when set, otherwise from `X-Forwarded-Proto` / `X-Forwarded-Host` (falling back to `Host`). Without one of these, an `https://` page gets `http://` stream links and browsers block playback as mixed content. Set `PUBLIC_URL` when the proxy doesn't forward those headers.
+Nothing is bound to a fixed hostname, so the same container can be reached by several names at once (LAN, reverse proxy, tunnel):
+
+- **Rewritten HLS playlists** use root-relative links (`/api/proxy?...`), which players resolve against whatever URL they loaded the playlist from.
+- **The web UI** shows export links (live URL, VLC, MPV, M3U8) using the origin the page was opened at.
+- **The IPTV playlist** (`/channels.m3u8`) and the `/api/resolve` JSON need absolute links. They are built from `X-Forwarded-Proto` / `X-Forwarded-Host` (falling back to `Host`), or from `PUBLIC_URL` if you set it to pin a single URL.
+
+For those absolute links to be right, the hostname the client used has to reach the app. Proxies that rewrite `Host` hide it. With **Cloudflare Tunnel → Caddy**, for example:
+
+- **Cloudflare tunnel:** leave the public hostname's *HTTP Host Header* empty (no `httpHostHeader`). Set *Origin Server Name* to the internal name (e.g. `live.home.int`) so TLS to Caddy still matches its certificate.
+- **Caddy:** list both names on the site (`live.home.int, live.example.com { ... }`, or the `caddy:` label with caddy-docker-proxy) so Caddy routes the public `Host` and forwards it as `X-Forwarded-Host`.
 
 All responses send `Access-Control-Allow-Origin: *`, and `OPTIONS` preflight and `HEAD` requests are answered, so external web players and IPTV apps can use the endpoints cross-origin.
 
