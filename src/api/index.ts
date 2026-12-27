@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { TLSSocket } from "node:tls";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PUBLIC_URL } from "../config.js";
-import { PLAYER_IDS, type ServerKind } from "../servers/kinds.js";
+import { DEFAULT_SERVER, PLAYER_IDS, type ServerKind } from "../servers/kinds.js";
 import { proxyStream } from "../proxy/stream.js";
 import { renderPage } from "../web/page.js";
 import { handleLivePlaylist, handleResolveOne } from "./resolve.js";
 import { fetchChannelList, generateM3u8Playlist } from "../channels/index.js";
+import { fetchEventsFeed } from "../events/index.js";
 
 const PORT = Number(process.env.PORT ?? "3000");
 
@@ -77,7 +79,8 @@ function firstHeader(value: string | string[] | undefined): string | undefined {
 // HTTP, so absolute links (playlists, live URLs) must follow X-Forwarded-* or PUBLIC_URL.
 function publicOrigin(req: IncomingMessage): string {
   if (PUBLIC_URL) return PUBLIC_URL;
-  const proto = firstHeader(req.headers["x-forwarded-proto"]) ?? "http";
+  const proto = firstHeader(req.headers["x-forwarded-proto"])
+    ?? (req.socket instanceof TLSSocket ? "https" : "http");
   const host = firstHeader(req.headers["x-forwarded-host"]) ?? req.headers.host ?? "localhost";
   return `${proto}://${host}`;
 }
@@ -137,11 +140,25 @@ const server = createServer(async (req, res) => {
         send(res, 400, "channel required", "text/plain");
         return;
       }
-      if (!serverParam || !PLAYER_IDS.includes(serverParam as ServerKind)) {
-        send(res, 400, "server required", "text/plain");
-        return;
+      const server = serverParam && PLAYER_IDS.includes(serverParam as ServerKind)
+        ? (serverParam as ServerKind)
+        : DEFAULT_SERVER;
+      await handleResolveOne(res, channelId, server, origin);
+      return;
+    }
+    if (url.pathname === "/api/events") {
+      try {
+        const feed = await fetchEventsFeed();
+        send(res, 200, JSON.stringify(feed), "application/json; charset=utf-8", {
+          "Access-Control-Allow-Origin": "*",
+          "Cache-Control": "no-store",
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "failed";
+        send(res, 502, JSON.stringify({ error: message }), "application/json; charset=utf-8", {
+          "Access-Control-Allow-Origin": "*",
+        });
       }
-      await handleResolveOne(res, channelId, serverParam as ServerKind, origin);
       return;
     }
     if (url.pathname === "/api/channels") {
@@ -163,7 +180,7 @@ const server = createServer(async (req, res) => {
       const serverParam = url.searchParams.get("server");
       const server = serverParam && PLAYER_IDS.includes(serverParam as ServerKind)
         ? (serverParam as ServerKind)
-        : undefined;
+        : DEFAULT_SERVER;
       const channels = await fetchChannelList();
       const m3u8 = generateM3u8Playlist(channels, origin, server);
       send(
@@ -182,7 +199,7 @@ const server = createServer(async (req, res) => {
     const streamMatch = url.pathname.match(/^\/api\/stream\/(\d+)\.m3u8$/);
     if (streamMatch) {
       const channelId = Number(streamMatch[1]);
-      const serverParam = url.searchParams.get("server") ?? "stream";
+      const serverParam = url.searchParams.get("server") ?? DEFAULT_SERVER;
       if (!PLAYER_IDS.includes(serverParam as ServerKind)) {
         send(res, 400, "invalid server", "text/plain");
         return;

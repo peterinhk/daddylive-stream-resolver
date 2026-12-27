@@ -5,11 +5,13 @@ export const PLAYERS = [
   { id: "plus", label: "PLAYER 4" },
   { id: "casting", label: "PLAYER 5" },
   { id: "player", label: "PLAYER 6" },
+  { id: "hub", label: "PLAYER 7" },
 ] as const;
 
 export type ServerKind = (typeof PLAYERS)[number]["id"];
 
 export const PLAYER_IDS: ServerKind[] = PLAYERS.map((player) => player.id);
+export const DEFAULT_SERVER: ServerKind = "stream";
 
 export function playerLabel(server: ServerKind): string {
   return PLAYERS.find((player) => player.id === server)?.label ?? server;

@@ -1,4 +1,4 @@
-export const DLHD_BASE = process.env.DLHD_BASE ?? "https://dlive.sx";
+export const DLHD_BASE = process.env.DLHD_BASE ?? "https://thedaddy.li/";
 
 // Public base URL clients use to reach this app (e.g. "https://dlhd.example.com").
 // Overrides X-Forwarded-* / Host when building absolute links behind a reverse proxy.
